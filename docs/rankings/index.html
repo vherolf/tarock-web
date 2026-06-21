@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rankings — Tarock</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav>
+    <span class="nav-title">Tarock</span>
+    <a href="../">Home</a>
+    <a href="../results/">Results</a>
+  </nav>
+
+  <main>
+    <div id="status" class="status"></div>
+
+    <!-- Rankings -->
+    <div class="card">
+      <h2>Rankings</h2>
+      <div id="rankings-table"><p class="muted">Loading…</p></div>
+    </div>
+
+    <!-- Round history -->
+    <div class="card">
+      <h2>Round History</h2>
+      <div id="rounds-table"><p class="muted">Loading…</p></div>
+    </div>
+
+    <button onclick="load()" class="secondary">↻ Refresh</button>
+  </main>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/github-api.js"></script>
+  <script src="../js/data.js"></script>
+  <script>
+    function setStatus(msg, type) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status ' + (type || '');
+    }
+
+    function renderRankings() {
+      const rankings = getRankings();
+      const container = document.getElementById('rankings-table');
+      if (!rankings.length) {
+        container.innerHTML = '<p class="muted">No players yet.</p>';
+        return;
+      }
+      const rows = rankings.map((p, i) =>
+        `<tr class="${i === 0 ? 'rank-1' : ''}">
+           <td>${i + 1}</td>
+           <td>${p.name}</td>
+           <td>${p.total}</td>
+         </tr>`
+      ).join('');
+      container.innerHTML = `
+        <table>
+          <thead><tr><th>#</th><th>Player</th><th>Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    function renderRounds() {
+      const { players, rounds } = getData();
+      const container = document.getElementById('rounds-table');
+      if (!rounds.length) {
+        container.innerHTML = '<p class="muted">No rounds yet.</p>';
+        return;
+      }
+      const head = '<tr><th>Round</th>' + players.map(p => `<th>${p.name}</th>`).join('') + '</tr>';
+      const rows = rounds.map(r => {
+        const pts = Object.fromEntries(r.results.map(res => [res.player_id, res.points]));
+        const cells = players.map(p => {
+          const v = pts[p.id];
+          return `<td>${v !== undefined ? v : '<span class="muted">—</span>'}</td>`;
+        }).join('');
+        return `<tr><td>${r.round}</td>${cells}</tr>`;
+      }).join('');
+      container.innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+    }
+
+    async function load() {
+      setStatus('Loading…', 'saving');
+      try {
+        await loadData();
+        renderRankings();
+        renderRounds();
+        setStatus('', '');
+      } catch (e) {
+        setStatus('Error: ' + e.message, 'error');
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

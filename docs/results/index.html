@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Results — Tarock</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav>
+    <span class="nav-title">Tarock</span>
+    <a href="../">Home</a>
+    <a href="../rankings/">Rankings</a>
+  </nav>
+
+  <main>
+    <!-- Settings -->
+    <div class="card">
+      <details>
+        <summary>⚙ Settings</summary>
+        <label style="display:block; margin-bottom:0.3rem; font-size:0.9rem;">GitHub Personal Access Token</label>
+        <div class="form-row">
+          <input type="password" id="pat-input" placeholder="ghp_..." autocomplete="off">
+          <button onclick="onSavePAT()">Save</button>
+        </div>
+        <p class="hint">Stored in your browser only. Token needs <code>Contents: Read and write</code> scope.</p>
+      </details>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <!-- Players -->
+    <div class="card">
+      <h2>Players</h2>
+      <ul class="player-list" id="player-list"></ul>
+      <div class="form-row">
+        <input type="text" id="new-player" placeholder="Player name"
+               onkeydown="if(event.key==='Enter') onAddPlayer()">
+        <button onclick="onAddPlayer()">Add Player</button>
+      </div>
+    </div>
+
+    <!-- Add Round -->
+    <div class="card" id="add-round-card">
+      <h2>Add Round</h2>
+      <div class="round-inputs" id="round-inputs">
+        <p class="muted">Add players above first.</p>
+      </div>
+      <button onclick="onSubmitRound()" id="submit-round-btn" style="display:none">Add Round</button>
+    </div>
+
+    <!-- Rounds History -->
+    <div class="card">
+      <h2>Rounds</h2>
+      <div id="rounds-table"><p class="muted">No rounds yet.</p></div>
+    </div>
+  </main>
+
+  <script src="../js/config.js"></script>
+  <script src="../js/github-api.js"></script>
+  <script src="../js/data.js"></script>
+  <script>
+    function setStatus(msg, type) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status ' + (type || '');
+    }
+
+    function renderPlayerList() {
+      const { players } = getData();
+      const list = document.getElementById('player-list');
+      list.innerHTML = players.length
+        ? players.map(p =>
+            `<li><span>${p.name}</span>
+             <button class="remove-btn" onclick="onDeletePlayer('${p.id}')" title="Remove">✕</button>
+             </li>`
+          ).join('')
+        : '';
+    }
+
+    function renderRoundInputs() {
+      const { players } = getData();
+      const container = document.getElementById('round-inputs');
+      const btn = document.getElementById('submit-round-btn');
+      if (!players.length) {
+        container.innerHTML = '<p class="muted">Add players above first.</p>';
+        btn.style.display = 'none';
+        return;
+      }
+      btn.style.display = '';
+      container.innerHTML = players.map(p =>
+        `<div class="round-input-row">
+           <label for="pts-${p.id}">${p.name}</label>
+           <input type="number" id="pts-${p.id}" value="0" step="1">
+         </div>`
+      ).join('');
+    }
+
+    function renderRoundsTable() {
+      const { players, rounds } = getData();
+      const container = document.getElementById('rounds-table');
+      if (!rounds.length) {
+        container.innerHTML = '<p class="muted">No rounds yet.</p>';
+        return;
+      }
+      const head = '<tr><th>Round</th>' + players.map(p => `<th>${p.name}</th>`).join('') + '</tr>';
+      const rows = rounds.map(r => {
+        const pts = Object.fromEntries(r.results.map(res => [res.player_id, res.points]));
+        const cells = players.map(p => {
+          const v = pts[p.id];
+          return `<td>${v !== undefined ? v : '<span class="muted">—</span>'}</td>`;
+        }).join('');
+        return `<tr><td>${r.round}</td>${cells}</tr>`;
+      }).join('');
+      container.innerHTML = `<table><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function render() {
+      renderPlayerList();
+      renderRoundInputs();
+      renderRoundsTable();
+    }
+
+    async function save(message) {
+      setStatus('Saving…', 'saving');
+      try {
+        await saveData(message);
+        setStatus('Saved ✓', 'saved');
+      } catch (e) {
+        setStatus('Error: ' + e.message, 'error');
+      }
+    }
+
+    async function onSavePAT() {
+      const val = document.getElementById('pat-input').value.trim();
+      if (!val) return;
+      setToken(val);
+      await load();
+    }
+
+    async function load() {
+      setStatus('Loading…', 'saving');
+      try {
+        await loadData();
+        render();
+        setStatus('', '');
+      } catch (e) {
+        setStatus('Error: ' + e.message, 'error');
+      }
+    }
+
+    async function onAddPlayer() {
+      const input = document.getElementById('new-player');
+      const name = input.value.trim();
+      if (!name) return;
+      input.value = '';
+      addPlayer(name);
+      render();
+      await save('Add player: ' + name);
+    }
+
+    async function onDeletePlayer(id) {
+      if (!confirm('Remove this player?')) return;
+      deletePlayer(id);
+      render();
+      await save('Remove player');
+    }
+
+    async function onSubmitRound() {
+      const { players } = getData();
+      if (!players.length) return;
+      const pointsMap = {};
+      for (const p of players) {
+        pointsMap[p.id] = parseInt(document.getElementById('pts-' + p.id).value, 10) || 0;
+      }
+      const num = addRound(pointsMap);
+      renderRoundInputs();  // reset inputs
+      renderRoundsTable();
+      await save('Add round ' + num);
+    }
+
+    // Pre-fill PAT field if already stored
+    const stored = getToken();
+    if (stored) document.getElementById('pat-input').value = stored;
+
+    load();
+  </script>
+</body>
+</html>
